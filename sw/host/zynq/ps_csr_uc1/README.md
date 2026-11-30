@@ -1,7 +1,7 @@
 # PS CSR UC1 (Zynq-7000)
 
 PS side of the CSR test UC1 (point 4: load and run program), without GDB and OpenOCD.
-The program runs bare-metal on the Cortex-A9 #0 of the Zynq-7000 PS and drives Simply-V through the CSR (`hw/xilinx/rtl/simplyv_csr.sv`), reached through `M_AXI_GP0`, with the host driver `sw/host/zynq/lib/simplyv_csr_host.h`.
+The program runs bare-metal on the Cortex-A9 #0 of the Zynq-7000 PS and drives Simply-V through the CSR (`hw/xilinx/rtl/simplyv_csr.sv`), reached through `M_AXI_GP0`, with the host driver `sw/host/zynq/lib/simplyv_host.h`.
 The CPU side is in `sw/SoC/examples/ps_csr_uc1`.
 
 The PS loads the CPU program itself, as the memory image (`.bin`) and not as the ELF:

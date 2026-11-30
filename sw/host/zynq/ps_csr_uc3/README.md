@@ -4,7 +4,7 @@ PS side of the CSR test UC3 (point 4: stuck program), without GDB and OpenOCD.
 The CPU side is in `sw/SoC/examples/ps_csr_uc3`: it increments a counter at PTR_OUT forever and never writes DONE.
 
 The PS loads and runs the CPU program as in `ps_csr_uc1`, then:
-1. `csr_wait()` ends with a timeout, with STATUS still BUSY;
+1. `simplyv_wait()` ends with a timeout, with STATUS still BUSY;
 2. the PS checks that the CPU is still running: its counter moves;
 3. the PS sends RESET CPU and checks that STATUS is IDLE and the CPU is stopped: its counter does not move.
 

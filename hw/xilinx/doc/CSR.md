@@ -4,7 +4,7 @@ The CSR block lets an external master (the host) use Simply-V as a co-processing
 The program running on the Simply-V CPU (the runtime) reads where its data are and reports the end of the job through the same block.
 
 - RTL: `hw/xilinx/rtl/simplyv_csr.sv`, an AXI4-Lite slave on the MBUS (behind an AXI4 to AXI4-Lite converter).
-- Host driver: `sw/host/zynq/lib/simplyv_csr_host.h` (Cortex-A9 #0 of the Zynq-7000 PS).
+- Host driver: `sw/host/zynq/lib/simplyv_host.h` (Cortex-A9 #0 of the Zynq-7000 PS), built on the CSR primitives in `simplyv_csr_host.h`.
 - Runtime driver: `sw/SoC/lib/simplyv/inc/simplyv_csr.h` (CPU of Simply-V), included by `simplyv.h` when `CSR_IS_ENABLED`.
 
 ## Address
@@ -83,17 +83,21 @@ Not all the CPUs use the CSR outputs (`hw/xilinx/rtl/rv_socket.sv`):
 
 ## Drivers
 
-Host (`simplyv_csr_host.h`):
+Host driver (`simplyv_host.h`), used by the programs on the PS:
 
 | Function | Description |
 | --- | --- |
-| `csr_status()` | Read STATUS |
-| `csr_reset_cpu()` | RESET CPU |
-| `csr_load_program(boot_addr)` | LOAD PROGRAM, then BOOT_ADDR |
-| `csr_load_input_data(ptr_in, ptr_out)` | LOAD INPUT DATA, then PTR_IN and PTR_OUT |
-| `csr_run()` | RUN |
-| `csr_wait(max_polls)` | Read STATUS until DONE or ERROR, or return `CSR_TIMEOUT` after `max_polls` reads |
-| `csr_reset_all()` | RESET ALL |
+| `simplyv_get_status()` | State of Simply-V |
+| `simplyv_status_name(status)` | Name of a state, for the prints |
+| `simplyv_host_ptr(cpu_addr)` | Pointer for the PS to an address seen by the CPU |
+| `simplyv_reset_cpu()` | Stop the CPU (RESET CPU) |
+| `simplyv_reset_all()` | Reset Simply-V (RESET ALL) |
+| `simplyv_load_program(boot_addr, image, words)` | LOAD PROGRAM with BOOT_ADDR, copy the `.bin` at the boot address and read it back; returns the words that do not match |
+| `simplyv_load_input_data(ptr_in, ptr_out)` | LOAD INPUT DATA with PTR_IN and PTR_OUT |
+| `simplyv_run()` | Start the CPU (RUN) |
+| `simplyv_wait(max_polls)` | Wait for DONE or ERROR, or return `CSR_TIMEOUT` after `max_polls` reads of STATUS |
+
+The driver uses the CSR primitives in `simplyv_csr_host.h` (`csr_status()`, `csr_reset_cpu()`, ..., one for each command).
 
 Runtime (`simplyv_csr.h`):
 
@@ -104,7 +108,7 @@ Runtime (`simplyv_csr.h`):
 | `csr_done()` | Write DONE in RT_STATUS |
 | `csr_error()` | Write ERROR in RT_STATUS |
 
-The pointers are always addresses seen by the CPU: the host adds its own base (for the PS, `PS_M_AXI_GP0_BASEADDR`) to reach the same memory.
+The pointers are always addresses seen by the CPU: the host adds its own base (for the PS, `PS_M_AXI_GP0_BASEADDR`, in `simplyv_host_ptr()`) to reach the same memory.
 
 ## Use cases
 

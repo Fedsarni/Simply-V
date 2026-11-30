@@ -1,8 +1,9 @@
 // Author: Federica Sarnataro
 // Description:
-//   Host side of the Simply-V CSR (hw/xilinx/rtl/simplyv_csr.sv), for the Cortex-A9 #0 of the
-//   Zynq-7000 PS. The PS reaches the CSR through M_AXI_GP0.
-//   The host never writes STATUS, and RT_STATUS (runtime only) is not in this header.
+//   Primitives of the Simply-V CSR (hw/xilinx/rtl/simplyv_csr.sv) for the Cortex-A9 #0 of the
+//   Zynq-7000 PS: one function for each command and the read of STATUS. The PS reaches the CSR
+//   through M_AXI_GP0. The programs use the Simply-V driver (simplyv_host.h), built on these.
+//   The host never writes STATUS, and RT_STATUS (runtime only) is not here.
 //   The runtime side is in sw/SoC/lib/simplyv/inc/simplyv_csr.h.
 
 #ifndef SIMPLYV_CSR_HOST_H
@@ -39,63 +40,26 @@
 // Returned by csr_wait() when STATUS is still BUSY
 #define CSR_TIMEOUT  (0xFFFFFFFFu)
 
-// Internal: write a register (never STATUS)
-static inline void csr_host_write(uint32_t offset, uint32_t value)
-{
-    *(volatile uint32_t *)(CSR_HOST_BASEADDR + offset) = value;
-}
-
 // Read STATUS
-static inline uint32_t csr_status(void)
-{
-    return *(volatile uint32_t *)(CSR_HOST_BASEADDR + CSR_OFF_STATUS);
-}
+uint32_t csr_status(void);
 
 // RESET CPU: the CPU stops, STATUS goes to IDLE
-static inline void csr_reset_cpu(void)
-{
-    csr_host_write(CSR_OFF_COMMAND, CSR_CMD_RESET_CPU);
-}
+void csr_reset_cpu(void);
 
 // LOAD PROGRAM, then the boot address
-static inline void csr_load_program(uint32_t boot_addr)
-{
-    csr_host_write(CSR_OFF_COMMAND, CSR_CMD_LOAD_PROGRAM);
-    csr_host_write(CSR_OFF_BOOT_ADDR, boot_addr);
-}
+void csr_load_program(uint32_t boot_addr);
 
 // LOAD INPUT DATA, then the pointers (addresses seen by the CPU)
-static inline void csr_load_input_data(uint32_t ptr_in, uint32_t ptr_out)
-{
-    csr_host_write(CSR_OFF_COMMAND, CSR_CMD_LOAD_INPUT_DATA);
-    csr_host_write(CSR_OFF_PTR_IN, ptr_in);
-    csr_host_write(CSR_OFF_PTR_OUT, ptr_out);
-}
+void csr_load_input_data(uint32_t ptr_in, uint32_t ptr_out);
 
 // RUN: STATUS goes to BUSY, the CPU starts from the boot address
-static inline void csr_run(void)
-{
-    csr_host_write(CSR_OFF_COMMAND, CSR_CMD_RUN);
-}
+void csr_run(void);
 
 // RESET ALL: the only way out of ERROR, STATUS goes to BUSY
-static inline void csr_reset_all(void)
-{
-    csr_host_write(CSR_OFF_COMMAND, CSR_CMD_RESET_ALL);
-}
+void csr_reset_all(void);
 
 // Poll STATUS until DONE or ERROR, at most max_polls reads.
 // Returns the state, or CSR_TIMEOUT if STATUS is still BUSY (UC3)
-static inline uint32_t csr_wait(uint32_t max_polls)
-{
-    uint32_t status;
-    for (uint32_t i = 0; i < max_polls; i++) {
-        status = csr_status();
-        if ( (status == CSR_ST_DONE) || (status == CSR_ST_ERROR) ) {
-            return status;
-        }
-    }
-    return CSR_TIMEOUT;
-}
+uint32_t csr_wait(uint32_t max_polls);
 
 #endif // SIMPLYV_CSR_HOST_H
