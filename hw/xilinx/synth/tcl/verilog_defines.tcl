@@ -53,6 +53,12 @@ if { "$::env(BOARD)" == "KR260-PL-Only-Master" } {
     lappend verilog_defines CLK_WIZ_25=1
 }
 
+# Zynq UltraScale+ MPSoC PS (PS8) instead of the Zynq-7000 PS (PS7)
+# TODO55: quick workaround, only the KR260 PS+PL board has a Zynq UltraScale+ MPSoC
+if { "$::env(BOARD)" == "KR260-Master" } {
+    lappend verilog_defines ZYNQMP=1
+}
+
 # Info
 puts "\[INFO\] Verilog defines: $verilog_defines"
 

@@ -65,8 +65,10 @@ module sys_master # (
 
 `ifdef ZYNQ
     // ZYNQ ONLY
-    // PS fixed I/O (DDR and FIXED_IO)
+`ifndef ZYNQMP
+    // PS fixed I/O (DDR and FIXED_IO), Zynq-7000 only
     `DEFINE_PS7_PORTS,
+`endif
     // PS master (M_AXI_GP0) towards the MBUS, already in the main clock domain
     `DEFINE_AXI_MASTER_PORTS(ps_m, LOCAL_DATA_WIDTH, LOCAL_ADDR_WIDTH, LOCAL_ID_WIDTH),
     // PS slave (S_AXI_GP0) from the MBUS, in the main clock domain, towards the PS DDR
@@ -567,12 +569,23 @@ module sys_master # (
     assign ps_gp0_bid      = ps_gp0_ext_bid[5:0];
     assign ps_gp0_rid      = ps_gp0_ext_rid[5:0];
 
+`ifdef ZYNQMP
+    // Zynq UltraScale+ MPSoC: M_AXI_GP0 comes out of a SmartConnect in xlnx_ps_wrapper,
+    // with no ID and no region signals. The SmartConnect expects in-order responses,
+    // so the PS is a single-ID master for the MBUS.
+    assign ps_gp0_awid     = '0;
+    assign ps_gp0_arid     = '0;
+    assign ps_gp0_awregion = '0;
+    assign ps_gp0_arregion = '0;
+`endif
+
     // S_AXI_GP0 (PS slave), AXI4-Lite: from ps_sgp0_axi4_to_axilite_u (below) to the PS
     `DECLARE_AXILITE_BUS(ps_sgp0, LOCAL_DATA_WIDTH, LOCAL_ADDR_WIDTH);
 
     // PS wrapper (xlnx_ps_wrapper, Zynq-7000 PS7 in a Block Design, packaged as an IP)
     xlnx_ps_wrapper ps_u (
-        // PS fixed I/O
+`ifndef ZYNQMP
+        // PS fixed I/O, Zynq-7000 only
         .DDR_addr           ( ps_ddr_addr          ),
         .DDR_ba             ( ps_ddr_ba            ),
         .DDR_cas_n          ( ps_ddr_cas_n         ),
@@ -594,6 +607,7 @@ module sys_master # (
         .FIXED_IO_ps_clk    ( ps_fixed_io_ps_clk   ),
         .FIXED_IO_ps_porb   ( ps_fixed_io_ps_porb  ),
         .FIXED_IO_ps_srstb  ( ps_fixed_io_ps_srstb ),
+`endif
 
         // Fabric clock and reset
         .FCLK_CLK0          ( ps_fclk              ),
@@ -608,8 +622,10 @@ module sys_master # (
         .M_AXI_GP0_rready   ( ps_gp0_rready   ),
         .M_AXI_GP0_wlast    ( ps_gp0_wlast    ),
         .M_AXI_GP0_wvalid   ( ps_gp0_wvalid   ),
+`ifndef ZYNQMP
         .M_AXI_GP0_arid     ( ps_gp0_arid     ),
         .M_AXI_GP0_awid     ( ps_gp0_awid     ),
+`endif
         .M_AXI_GP0_arburst  ( ps_gp0_arburst  ),
         .M_AXI_GP0_arlock   ( ps_gp0_arlock   ),
         .M_AXI_GP0_arsize   ( ps_gp0_arsize   ),
@@ -624,11 +640,15 @@ module sys_master # (
         .M_AXI_GP0_arcache  ( ps_gp0_arcache  ),
         .M_AXI_GP0_arlen    ( ps_gp0_arlen    ),
         .M_AXI_GP0_arqos    ( ps_gp0_arqos    ),
+`ifndef ZYNQMP
         .M_AXI_GP0_arregion ( ps_gp0_arregion ),
+`endif
         .M_AXI_GP0_awcache  ( ps_gp0_awcache  ),
         .M_AXI_GP0_awlen    ( ps_gp0_awlen    ),
         .M_AXI_GP0_awqos    ( ps_gp0_awqos    ),
+`ifndef ZYNQMP
         .M_AXI_GP0_awregion ( ps_gp0_awregion ),
+`endif
         .M_AXI_GP0_wstrb    ( ps_gp0_wstrb    ),
         .M_AXI_GP0_arready  ( ps_gp0_arready  ),
         .M_AXI_GP0_awready  ( ps_gp0_awready  ),
@@ -636,8 +656,10 @@ module sys_master # (
         .M_AXI_GP0_rlast    ( ps_gp0_rlast    ),
         .M_AXI_GP0_rvalid   ( ps_gp0_rvalid   ),
         .M_AXI_GP0_wready   ( ps_gp0_wready   ),
+`ifndef ZYNQMP
         .M_AXI_GP0_bid      ( ps_gp0_bid      ),
         .M_AXI_GP0_rid      ( ps_gp0_rid      ),
+`endif
         .M_AXI_GP0_bresp    ( ps_gp0_bresp    ),
         .M_AXI_GP0_rresp    ( ps_gp0_rresp    ),
         .M_AXI_GP0_rdata    ( ps_gp0_rdata    ),
@@ -678,11 +700,17 @@ module sys_master # (
     // PS master path: M_AXI_GP0 (AXI4, FCLK_CLK0) -> MBUS ID width -> main clock
     `DECLARE_AXI_BUS(ps_gp0_to_clock_converter, LOCAL_DATA_WIDTH, LOCAL_ADDR_WIDTH, LOCAL_ID_WIDTH);
 
-    // The PS sees the PL at 0x4000_0000 (M_AXI_GP0), the MBUS starts at 0x0:
+    // Zynq-7000: the PS sees the PL at 0x4000_0000 (M_AXI_GP0, 1 GB), the MBUS starts at 0x0:
     // drop the top 2 address bits, so PS address 0x4000_0000 is MBUS address 0x0
+    // ZynqMP: the PS sees the PL at 0xA000_0000 (M_AXI_HPM0_FPD, 256 MB window):
+    // drop the top 4 address bits, so PS address 0xA000_0000 is MBUS address 0x0
     // AW channel
     assign ps_gp0_to_clock_converter_axi_awid     = ps_gp0_ext_awid;
+`ifdef ZYNQMP
+    assign ps_gp0_to_clock_converter_axi_awaddr   = {4'b0000, ps_gp0_awaddr[27:0]};
+`else
     assign ps_gp0_to_clock_converter_axi_awaddr   = {2'b00, ps_gp0_awaddr[29:0]};
+`endif
     assign ps_gp0_to_clock_converter_axi_awlen    = ps_gp0_awlen;
     assign ps_gp0_to_clock_converter_axi_awsize   = ps_gp0_awsize;
     assign ps_gp0_to_clock_converter_axi_awburst  = ps_gp0_awburst;
@@ -706,7 +734,11 @@ module sys_master # (
     assign ps_gp0_to_clock_converter_axi_bready   = ps_gp0_bready;
     // AR channel
     assign ps_gp0_to_clock_converter_axi_arid     = ps_gp0_ext_arid;
+`ifdef ZYNQMP
+    assign ps_gp0_to_clock_converter_axi_araddr   = {4'b0000, ps_gp0_araddr[27:0]};
+`else
     assign ps_gp0_to_clock_converter_axi_araddr   = {2'b00, ps_gp0_araddr[29:0]};
+`endif
     assign ps_gp0_to_clock_converter_axi_arlen    = ps_gp0_arlen;
     assign ps_gp0_to_clock_converter_axi_arsize   = ps_gp0_arsize;
     assign ps_gp0_to_clock_converter_axi_arburst  = ps_gp0_arburst;

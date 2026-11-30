@@ -95,9 +95,11 @@ module simplyv (
         input  logic [GPIO_IN_WIDTH  -1 : 0]  gpio_in_i,
         output logic [GPIO_OUT_WIDTH -1 : 0]  gpio_out_o
         `ifdef ZYNQ
+        `ifndef ZYNQMP
         ,
-        // PS fixed I/O (DDR and FIXED_IO)
+        // PS fixed I/O (DDR and FIXED_IO), Zynq-7000 only
         `DEFINE_PS7_PORTS
+        `endif
         `endif
     `elsif HPC
         // DDR4 Channel 0 differential clock
@@ -308,7 +310,9 @@ module simplyv (
         .pci_exp_txp_o(pci_exp_txp_o),
 `ifdef ZYNQ
         // ZYNQ ONLY
+`ifndef ZYNQMP
         `CONNECT_PS7_PORTS,
+`endif
         // PS master (M_AXI_GP0) to the MBUS
         .ps_m_axi_awid     ( PS_MASTER_to_MBUS_axi_awid     ),
         .ps_m_axi_awaddr   ( PS_MASTER_to_MBUS_axi_awaddr   ),
