@@ -1,9 +1,10 @@
 ## KR260-PL-Only-Master.xdc
 ## Simply-V, embedded profile, PL-only: the PS is not used, not even for the clock.
 ## This file is a general .xdc for the Kria KR260 Robotics Starter Kit (K26 SOM, carrier card SCK-KR rev A02).
-## AMD does not publish a master XDC for the KR260 (it refers to the Vivado board files), so this file was built from:
-## - the Vivado board files kr260_som 1.1 (part0_pins.xml, SOM240 pin to FPGA pin) and kr260_carrier 1.1 (board.xml, interfaces and IO standards)
+## AMD publishes an XDC only for the K26 SOM, not for the KR260 carrier card, so this file was built from:
+## - the Kria K26 SOM XDC file (XTP685, Kria_K26_SOM_Rev1.xdc), for the SOM240 connector pin to FPGA pin mapping
 ## - the KR260 carrier card schematic (XTP743, 038-05101-01 rev A02), for net names, connectors and functions
+## - the Vivado board files kr260_carrier 1.1 (board.xml), for interfaces and IO standards
 ## To use it in a project:
 ## - uncomment the lines corresponding to used pins
 ## - rename the used ports (in each line, after get_ports) according to the top level signal names in the project
