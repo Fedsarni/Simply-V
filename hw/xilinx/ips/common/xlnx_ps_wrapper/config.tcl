@@ -36,7 +36,8 @@ if { [get_property ARCHITECTURE [get_parts $::env(XILINX_PART_NUMBER)]] eq "zynq
     apply_bd_automation -rule xilinx.com:bd_rule:zynq_ultra_ps_e -config {apply_board_preset "1"} $ps
 
     # Enable the ports towards Simply-V: M_AXI_HPM0_FPD (master), S_AXI_HP0_FPD (slave), both 32-bit,
-    # and the fabric clock 0 at 125 MHz, as on the Zynq-7000
+    # and the fabric clock 0 at 125 MHz, as on the Zynq-7000.
+    # Also the PS UART1 on MIO 36-37 (USB-UART of the KR260), not enabled by the SOM preset
     set_property -dict [list \
         CONFIG.PSU__USE__M_AXI_GP0                 {1}   \
         CONFIG.PSU__MAXIGP0__DATA_WIDTH            {32}  \
@@ -47,6 +48,8 @@ if { [get_property ARCHITECTURE [get_parts $::env(XILINX_PART_NUMBER)]] eq "zynq
         CONFIG.PSU__USE__IRQ0                      {0}   \
         CONFIG.PSU__FPGA_PL0_ENABLE                {1}   \
         CONFIG.PSU__CRL_APB__PL0_REF_CTRL__FREQMHZ {125} \
+        CONFIG.PSU__UART1__PERIPHERAL__ENABLE      {1}   \
+        CONFIG.PSU__UART1__PERIPHERAL__IO          {MIO 36 .. 37} \
     ] $ps
 
     # Make the clocks and reset external, with the same names as on the Zynq-7000
