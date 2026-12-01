@@ -1,4 +1,5 @@
-# Build a bare-metal program for the Zynq-7000 PS (Cortex-A9 #0) with the Vitis Python API.
+# Build a bare-metal program for the PS with the Vitis Python API: Cortex-A9 #0 on Zynq-7000,
+# Cortex-A53 #0 on Zynq UltraScale+ (chosen from the XSA).
 # Usage: vitis -s sw/host/zynq/build_ps_app.py [program]   (default program: ps_mailbox)
 # Platform and BSP are generated from the Simply-V XSA; linker script and startup code come from Vitis.
 # Outputs go in sw/host/zynq/<program>/bin (ignored by git).
@@ -8,12 +9,11 @@ import re
 import shutil
 import stat
 import sys
+import zipfile
 
 import vitis
 
 PLATFORM = "simplyv_ps"
-CPU      = "ps7_cortexa9_0"
-DOMAIN   = "standalone_" + CPU
 RETRIES  = 5  # Windows builds may fail at random (e.g. antivirus locking files)
 
 # All paths are relative to this script, no absolute paths
@@ -28,6 +28,12 @@ INC_DIRS = [os.path.join(ROOT, "sw", "SoC", "lib", "simplyv", "inc"),
             os.path.join(ROOT, "sw", "SoC", "examples", PROGRAM, "inc")]
 XPFM     = os.path.join(WS_DIR, PLATFORM, "export", PLATFORM, PLATFORM + ".xpfm")
 ELF      = os.path.join(WS_DIR, PROGRAM, "build", PROGRAM + ".elf")
+
+
+def xsa_hwh(xsa):
+    # Hardware handoff files (.hwh) inside the XSA (a zip archive)
+    with zipfile.ZipFile(xsa) as z:
+        return "".join(z.read(n).decode("utf-8", "ignore") for n in z.namelist() if n.endswith(".hwh"))
 
 
 def retry(what, func, output):
@@ -51,12 +57,21 @@ def gp0_base(platform_dir):
             m = re.search(r"ps7_m_axi_gp0\s*:\s*[\w-]+@([0-9a-fA-F]+)", fh.read())
         if m:
             return "0x" + m.group(1)
-    sys.exit("[BUILD_PS] ERROR: M_AXI_GP0 not found in the device tree")
+    # Zynq UltraScale+: no M_AXI_GP0 node in the device tree, take the base address from the XSA
+    m = re.search(r'<MEMRANGE[^>]*BASEVALUE="(0x[0-9a-fA-F]+)"[^>]*INSTANCE="M_AXI_GP0"', xsa_hwh(XSA))
+    if m:
+        return m.group(1)
+    sys.exit("[BUILD_PS] ERROR: M_AXI_GP0 not found in the device tree nor in the XSA")
 
 
 for path in (XSA, SRC_DIR):
     if not os.path.exists(path):
         sys.exit(f"[BUILD_PS] ERROR: {path} not found")
+
+# CPU: Cortex-A53 #0 if the XSA has a Zynq UltraScale+ PS, otherwise Cortex-A9 #0
+CPU    = "psu_cortexa53_0" if "zynq_ultra_ps_e" in xsa_hwh(XSA) else "ps7_cortexa9_0"
+DOMAIN = "standalone_" + CPU
+print("[BUILD_PS] CPU:", CPU)
 
 # A platform left half-built by a previous run is removed and created again
 if os.path.isdir(os.path.join(WS_DIR, PLATFORM)) and not os.path.isfile(XPFM):

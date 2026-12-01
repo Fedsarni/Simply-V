@@ -2,8 +2,8 @@
 # Args:
 #   $1: Path to target ELF
 #   $2: Path to target bitstream (optional)
-#   $3: Path to ps7_init.tcl (optional, Zynq-7000 only, together with $4)
-#   $4: Path to the PS ELF (optional, Zynq-7000 only, together with $3)
+#   $3: Path to ps7_init.tcl (Zynq-7000) or psu_init.tcl (Zynq UltraScale+) (optional, together with $4)
+#   $4: Path to the PS ELF (optional, together with $3)
 #   Any argument can be "-" to skip that step, e.g. "-" as target ELF when the CPU
 #   is loaded with OpenOCD/GDB, or "-" "-" "-" <ps_elf> to only run the PS ELF on a
 #   system that is already programmed and initialized.
@@ -11,7 +11,8 @@
 #   Basic XSDB script to load and run an ELF file.
 #   Optionally, it can also configure the FPGA with a new bitstream.
 #   On Zynq-7000, it can also initialize the PS and run an ELF on the
-#   Cortex-A9 #0, after the target ELF.
+#   Cortex-A9 #0, after the target ELF. Same on Zynq UltraScale+ (psu_init.tcl),
+#   with the Cortex-A53 #0.
 
 ##############
 # Parse args #
@@ -45,6 +46,8 @@ if { $argc == 4 } {
     set init_ps     [expr {$PS7_INIT    ne "-"}]
     set run_ps_elf  [expr {$PS_ELF_FILE ne "-"}]
 }
+# Zynq UltraScale+ if the init script is psu_init.tcl
+set zynqmp [expr {$init_ps == 1 && [string match "psu_init*" [file tail $PS7_INIT]]}]
 
 ########
 # Init #
@@ -53,8 +56,17 @@ if { $argc == 4 } {
 # Connect to hw_server
 connect -host $::env(XILINX_HW_SERVER_HOST) -port $::env(XILINX_HW_SERVER_PORT)
 
+# Zynq UltraScale+: boot mode JTAG (until the next power cycle), so that after the system
+# reset the boot firmware in the QSPI does not run, then system reset
+if { $zynqmp == 1 } {
+    puts "\[INFO\] Resetting the system (JTAG boot mode)"
+    targets -set -nocase -filter {name =~ "PSU"}
+    mwr 0xffca0010 0x0
+    mwr 0xff5e0200 0x0100
+    rst -system
+    after 3000
 # Zynq-7000: system reset first, since it also resets the PL
-if { $init_ps == 1 } {
+} elseif { $init_ps == 1 } {
     puts "\[INFO\] Resetting the system"
     targets -set -filter {name =~ "APU*"}
     rst -system
@@ -67,9 +79,21 @@ if { $program_bitstream == 1 } {
     fpga $BITSTREAM
 }
 
+# Zynq UltraScale+: initialize the PS (clocks, DDR, MIO, PL clock), remove the PS-PL
+# isolation and release the PL reset
+if { $zynqmp == 1 } {
+    puts "\[INFO\] Initializing the PS with $PS7_INIT"
+    targets -set -nocase -filter {name =~ "PSU"}
+    source $PS7_INIT
+    psu_init
+    after 1000
+    psu_ps_pl_isolation_removal
+    after 1000
+    psu_ps_pl_reset_config
+    after 1000
 # Zynq-7000: initialize the PS (clocks, DDR, MIO, FCLK) and enable the PS-PL interface.
 # Before ps7_post_config, Simply-V has no clock and Hart #0 is not visible.
-if { $init_ps == 1 } {
+} elseif { $init_ps == 1 } {
     puts "\[INFO\] Initializing the PS with $PS7_INIT"
     source $PS7_INIT
     ps7_init
@@ -103,11 +127,18 @@ if { $run_elf == 1 } {
     con
 }
 
-# Zynq-7000: run the PS elf on the Cortex-A9 #0, after the target elf
+# Run the PS elf on the Cortex-A9 #0 (Zynq-7000) or on the Cortex-A53 #0 (Zynq UltraScale+),
+# after the target elf
 if { $run_ps_elf == 1 } {
     after 1000
-    puts "\[INFO\] Selecting target ARM Cortex-A9 MPCore #0"
-    targets -set -filter {name =~ "ARM Cortex-A9 MPCore #0"}
+    if { $zynqmp == 1 } {
+        puts "\[INFO\] Selecting target Cortex-A53 #0"
+        targets -set -nocase -filter {name =~ "*A53*#0"}
+        rst -processor -clear-registers
+    } else {
+        puts "\[INFO\] Selecting target ARM Cortex-A9 MPCore #0"
+        targets -set -filter {name =~ "ARM Cortex-A9 MPCore #0"}
+    }
     puts "\[INFO\] Downloading PS elf $PS_ELF_FILE"
     dow $PS_ELF_FILE
     after 500
